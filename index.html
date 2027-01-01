@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIFTY 200 Screener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef1f4;
+    --panel: #ffffff;
+    --ink: #14213d;
+    --muted: #5d6b82;
+    --line: #d9dee5;
+    --accent: #0f766e;
+    --accent-soft: #d8efec;
+    --pos: #15803d;
+    --neg: #b91c1c;
+    --row-hover: #f4f8f8;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1722;
+      --panel: #172231;
+      --ink: #e6ecf5;
+      --muted: #94a3b8;
+      --line: #2a3a50;
+      --accent: #2dd4bf;
+      --accent-soft: #134e4a;
+      --pos: #4ade80;
+      --neg: #f87171;
+      --row-hover: #1c2a3d;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Public Sans", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .num { font-variant-numeric: tabular-nums; text-align: right; }
+
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header.top h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  header.top .sub { color: var(--muted); font-size: 13px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+
+  button {
+    font: inherit; cursor: pointer; border-radius: 6px; padding: 7px 12px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { button.primary { color: #06201d; } }
+  button:focus-visible, input:focus-visible, label:has(input:focus-visible), summary:focus-visible, th:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  .progress { height: 3px; background: transparent; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+
+  .layout { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px 24px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; padding: 14px; } }
+
+  aside.filters {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto;
+  }
+  @media (max-width: 900px) { aside.filters { position: static; max-height: none; } }
+  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span {
+    display: inline-block; padding: 5px 11px; border: 1px solid var(--line);
+    border-radius: 999px; cursor: pointer; user-select: none;
+  }
+  .chip input:checked + span { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+  .chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .field .pair { display: flex; gap: 6px; align-items: center; }
+  input[type=number] {
+    width: 78px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; text-align: right;
+  }
+  input[type=search] {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; margin-bottom: 6px;
+  }
+  .sector-list { max-height: 170px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .sector-list label { display: flex; gap: 8px; padding: 3px 0; cursor: pointer; }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+
+  main.results { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+
+  .query { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .query label.title { display: block; font-weight: 600; margin-bottom: 6px; }
+  .query input[type=text] {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .query input.bad { border-color: var(--neg); }
+  .query-err { color: var(--neg); min-height: 18px; font-size: 13px; margin-top: 4px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .examples button { font-size: 12px; padding: 3px 9px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  details.fields { margin-top: 10px; }
+  details.fields summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  .field-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 4px 18px; margin-top: 8px; max-height: 220px; overflow: auto;
+  }
+  .field-grid div { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+  .field-grid button {
+    padding: 1px 6px; font: 12px ui-monospace, Menlo, Consolas, monospace; flex: none;
+  }
+  .field-grid span { color: var(--muted); }
+  .ops { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+
+  .results-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; position: relative;
+  }
+  .results-bar strong { font-size: 15px; }
+  .muted { color: var(--muted); }
+  .bar-right { display: flex; align-items: center; gap: 12px; }
+  .col-pop {
+    position: absolute; right: 16px; top: 48px; z-index: 5; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 230px;
+    max-height: 340px; overflow: auto; box-shadow: 0 6px 24px rgba(0,0,0,.18);
+  }
+  .col-pop label { display: flex; gap: 8px; padding: 3px 0; cursor: pointer; }
+
+  .table-wrap { overflow: auto; max-height: calc(100vh - 170px); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th {
+    position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600;
+    cursor: pointer; user-select: none; z-index: 1; box-shadow: 0 1px 0 var(--line);
+  }
+  th.num { text-align: right; }
+  th[aria-sort=ascending]::after { content: " \25B2"; font-size: 10px; color: var(--accent); }
+  th[aria-sort=descending]::after { content: " \25BC"; font-size: 10px; color: var(--accent); }
+  tbody tr:hover { background: var(--row-hover); }
+  td.company .sym { font-weight: 600; }
+  td.company .nm { display: block; color: var(--muted); font-size: 12px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--accent-soft); }
+  .pos { color: var(--pos); } .neg { color: var(--neg); }
+
+  .season-controls {
+    display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+  }
+  .season-controls label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  select {
+    font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink);
+  }
+  select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #seasonView .hint { margin: 10px 16px 0; }
+  #seasonView .table-wrap { max-height: none; }
+  td.rank { width: 40px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button { border-radius: 999px; padding: 5px 14px; }
+  .tabs button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+  .layout.watch-mode { grid-template-columns: 1fr; }
+  .layout.watch-mode aside.filters, .layout.watch-mode .query { display: none; }
+
+  th.watch-col, td.watch-col { width: 44px; padding-left: 8px; padding-right: 4px; text-align: center; cursor: default; }
+  button.star {
+    border: 0; background: none; padding: 2px 6px; font-size: 19px; line-height: 1; color: var(--muted);
+  }
+  button.star:hover { color: #d99a00; }
+  button.star[aria-pressed=true] { color: #d99a00; }
+
+  .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+  .banner { margin: 12px 16px 0; padding: 10px 12px; border-radius: 6px; background: var(--accent-soft); }
+  .banner.err { background: #fde8e8; color: #7f1d1d; }
+  @media (prefers-color-scheme: dark) { .banner.err { background: #4c1d1d; color: #fecaca; } }
+  @media (prefers-reduced-motion: reduce) { .progress > div { transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <h1>NIFTY 200 Screener</h1>
+    <div class="sub" id="updated">Loading data…</div>
+  </div>
+  <div class="top-actions">
+    <button id="refreshBtn" type="button" hidden>Refresh data</button>
+    <button id="csvBtn" class="primary" type="button">Download CSV</button>
+  </div>
+</header>
+<div class="progress" aria-hidden="true"><div id="bar"></div></div>
+
+<div class="layout">
+  <aside class="filters" aria-label="Filters">
+    <div class="presets">
+      <button type="button" data-preset="quality">Quality compounders</button>
+      <button type="button" data-preset="value">Value picks</button>
+      <button type="button" data-preset="momentum">Momentum</button>
+      <button type="button" data-preset="clear">Clear all</button>
+    </div>
+
+    <fieldset>
+      <legend>Market cap</legend>
+      <p class="hint" id="capHint">Pick one or more.</p>
+      <div class="chips" id="capChips">
+        <label class="chip"><input type="checkbox" value="Large"><span>Large-cap</span></label>
+        <label class="chip"><input type="checkbox" value="Mid"><span>Mid-cap</span></label>
+        <label class="chip"><input type="checkbox" value="Small"><span>Small-cap</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Sector</legend>
+      <input type="search" id="sectorSearch" placeholder="Search sectors" aria-label="Search sectors">
+      <div class="sector-list" id="sectorList"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Valuation</legend>
+      <div class="field"><label for="pe_min">P/E ratio</label>
+        <div class="pair"><input type="number" id="pe_min" placeholder="min" step="any"><input type="number" id="pe_max" placeholder="max" step="any"></div></div>
+      <div class="field"><label for="peg_max">PEG below</label><input type="number" id="peg_max" step="any"></div>
+      <div class="field"><label for="pb_max">P/B below</label><input type="number" id="pb_max" step="any"></div>
+      <div class="field"><label for="evebitda_max">EV/EBITDA below</label><input type="number" id="evebitda_max" step="any"></div>
+      <div class="field"><label for="divy_min">Dividend yield above (%)</label><input type="number" id="divy_min" step="any"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Returns and safety</legend>
+      <div class="field"><label for="roe_min">ROE above (%)</label><input type="number" id="roe_min" step="any"></div>
+      <div class="field"><label for="roce_min">ROCE above (%)</label><input type="number" id="roce_min" step="any"></div>
+      <div class="field"><label for="de_max">Debt/Equity below</label><input type="number" id="de_max" step="any"></div>
+      <div class="field"><label for="promoter_min">Promoter holding above (%)</label><input type="number" id="promoter_min" step="any"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Growth and margins</legend>
+      <div class="field"><label for="sales_min">Sales CAGR 3Y above (%)</label><input type="number" id="sales_min" step="any"></div>
+      <div class="field"><label for="profit_min">Profit CAGR 3Y above (%)</label><input type="number" id="profit_min" step="any"></div>
+      <div class="field"><label for="opm_min">OPM above (%)</label><input type="number" id="opm_min" step="any"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Free cash flow</legend>
+      <p class="hint">Pick one or more; stocks matching any are shown.</p>
+      <div class="chips" id="fcfChips">
+        <label class="chip"><input type="checkbox" value="positive"><span>Positive</span></label>
+        <label class="chip"><input type="checkbox" value="negative"><span>Negative</span></label>
+        <label class="chip"><input type="checkbox" value="improving"><span>Improving vs last year</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Price and momentum</legend>
+      <div class="field"><label for="near_high">Within % of 52W high</label><input type="number" id="near_high" step="any" min="0"></div>
+      <div class="field"><label for="rsi_min">RSI (14)</label>
+        <div class="pair"><input type="number" id="rsi_min" placeholder="min" step="any"><input type="number" id="rsi_max" placeholder="max" step="any"></div></div>
+      <p class="hint">Trend: every chip you pick must hold.</p>
+      <div class="chips" id="trendChips">
+        <label class="chip"><input type="checkbox" value="above50"><span>Above 50 DMA</span></label>
+        <label class="chip"><input type="checkbox" value="above200"><span>Above 200 DMA</span></label>
+        <label class="chip"><input type="checkbox" value="golden"><span>50 DMA above 200 DMA</span></label>
+      </div>
+    </fieldset>
+  </aside>
+
+  <main class="results">
+    <section class="query" aria-label="Query filter">
+      <label class="title" for="query">Query filter</label>
+      <input type="text" id="query" autocomplete="off" spellcheck="false"
+             placeholder="ROE > 15 AND DE < 0.5 AND PE < 25">
+      <div class="query-err" id="queryErr" role="alert"></div>
+      <div class="examples" id="examples"></div>
+      <details class="fields">
+        <summary>Fields and syntax</summary>
+        <p class="ops">Compare with &gt; &gt;= &lt; &lt;= = !=, combine with AND, OR, NOT and brackets. Lists work too: CAP IN ('Large', 'Mid'). The query is applied together with the filters on the left.</p>
+        <div class="field-grid" id="fieldGrid"></div>
+      </details>
+    </section>
+
+    <div class="results-bar">
+      <div class="tabs" role="group" aria-label="View">
+        <button type="button" id="tabScreen" aria-pressed="true">Screener</button>
+        <button type="button" id="tabWatch" aria-pressed="false">Watchlist (0)</button>
+        <button type="button" id="tabSeason" aria-pressed="false">Monthly growth</button>
+      </div>
+      <strong id="count">–</strong>
+      <div class="bar-right">
+        <span class="muted" id="note">Stocks missing data for a filtered metric are left out.</span>
+        <button type="button" id="colBtn" aria-expanded="false" aria-controls="colPop">Columns</button>
+      </div>
+      <div class="col-pop" id="colPop" hidden></div>
+    </div>
+    <div id="banner"></div>
+    <div class="table-wrap" id="mainTable">
+      <table>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden></div>
+    </div>
+
+    <section id="seasonView" hidden aria-label="Monthly growth">
+      <div class="season-controls">
+        <label for="seasonMonth">Month <select id="seasonMonth"></select></label>
+        <label for="seasonYears">Look back <select id="seasonYears"></select></label>
+      </div>
+      <p class="hint" id="seasonNote"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="seasonHead"></tr></thead>
+          <tbody id="seasonBody"></tbody>
+        </table>
+        <div class="empty" id="seasonEmpty" hidden></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="static-api.js"></script>
+<script>
+const COLUMNS = [
+  { key: "_watch",         label: "Watch",             type: "watch", locked: true },
+  { key: "symbol",         label: "Company",           type: "text", show: true, locked: true },
+  { key: "sector",         label: "Sector",            type: "text" },
+  { key: "mcap_cr",        label: "Mkt cap (₹ Cr)",    type: "num", d: 0, show: true },
+  { key: "cap",            label: "Cap",               type: "text", show: true },
+  { key: "price",          label: "Price (₹)",         type: "num", d: 2, show: true },
+  { key: "pe",             label: "P/E",               type: "num", d: 1, show: true },
+  { key: "peg",            label: "PEG",               type: "num", d: 2 },
+  { key: "pb",             label: "P/B",               type: "num", d: 2, show: true },
+  { key: "ev_ebitda",      label: "EV/EBITDA",         type: "num", d: 1 },
+  { key: "roe",            label: "ROE %",             type: "num", d: 1, show: true },
+  { key: "roce",           label: "ROCE %",            type: "num", d: 1, show: true },
+  { key: "de",             label: "D/E",               type: "num", d: 2, show: true },
+  { key: "sales_cagr_3y",  label: "Sales CAGR 3Y %",   type: "num", d: 1, signed: true, show: true },
+  { key: "profit_cagr_3y", label: "Profit CAGR 3Y %",  type: "num", d: 1, signed: true, show: true },
+  { key: "opm",            label: "OPM %",             type: "num", d: 1, show: true },
+  { key: "fcf_cr",         label: "FCF (₹ Cr)",        type: "num", d: 0, signed: true, show: true },
+  { key: "div_yield",      label: "Div yield %",       type: "num", d: 2, show: true },
+  { key: "promoter",       label: "Promoter %",        type: "num", d: 1 },
+  { key: "dist_52w_high",  label: "vs 52W high %",     type: "num", d: 1, show: true },
+  { key: "dist_52w_low",   label: "vs 52W low %",      type: "num", d: 1 },
+  { key: "rsi",            label: "RSI",               type: "num", d: 1, show: true },
+  { key: "dma50_gap",      label: "vs 50 DMA %",       type: "num", d: 1, signed: true },
+  { key: "dma200_gap",     label: "vs 200 DMA %",      type: "num", d: 1, signed: true, show: true },
+  { key: "golden_cross",   label: "50 DMA > 200 DMA",  type: "bool", show: true },
+];
+
+const NUM_IDS = ["pe_min","pe_max","peg_max","pb_max","evebitda_max","divy_min","roe_min","roce_min","de_max",
+  "promoter_min","sales_min","profit_min","opm_min","near_high","rsi_min","rsi_max"];
+const EXAMPLES = [
+  "ROE > 15 AND DE < 0.5 AND PE < 25",
+  "(PE < 20 OR PEG < 1) AND ROCE > 15 AND DIV_YIELD > 1",
+  "CAP IN ('Large', 'Mid') AND RSI < 40 AND ABOVE_DMA200",
+];
+const PRESETS = {
+  quality:  { nums: { roe_min: 15, roce_min: 15, de_max: 0.5, sales_min: 10, profit_min: 10 } },
+  value:    { nums: { pe_max: 20, pb_max: 3, roe_min: 12, de_max: 1 } },
+  momentum: { nums: { near_high: 10, rsi_min: 55 }, trend: ["above50", "above200"] },
+  clear:    {},
+};
+const $ = (id) => document.getElementById(id);
+
+let rows = [];
+let sort = { key: "mcap_cr", dir: "descending" };
+let pollTimer = null, debounce = null, wasRefreshing = false;
+
+/* ---------- column visibility ---------- */
+function loadVisible() {
+  try {
+    const s = JSON.parse(localStorage.getItem("screener_cols_v2") || "null");
+    if (Array.isArray(s)) return new Set([...s, "symbol"]);
+  } catch (e) {}
+  return new Set(COLUMNS.filter(c => c.show).map(c => c.key));
+}
+let visible = loadVisible();
+function saveVisible() {
+  try { localStorage.setItem("screener_cols_v2", JSON.stringify([...visible])); } catch (e) {}
+}
+const shownCols = () => COLUMNS.filter(c => c.type === "watch" || visible.has(c.key));
+
+function buildColPicker() {
+  const pop = $("colPop");
+  pop.innerHTML = "";
+  COLUMNS.filter(c => c.type !== "watch").forEach(c => {
+    const l = document.createElement("label");
+    const i = document.createElement("input");
+    i.type = "checkbox"; i.checked = visible.has(c.key); i.disabled = !!c.locked;
+    i.addEventListener("change", () => {
+      i.checked ? visible.add(c.key) : visible.delete(c.key);
+      saveVisible(); buildHead(); render();
+    });
+    const t = document.createElement("span"); t.textContent = c.label;
+    l.append(i, t); pop.appendChild(l);
+  });
+}
+$("colBtn").addEventListener("click", () => {
+  const pop = $("colPop"); pop.hidden = !pop.hidden;
+  $("colBtn").setAttribute("aria-expanded", String(!pop.hidden));
+});
+document.addEventListener("click", e => {
+  if (!$("colPop").hidden && !$("colPop").contains(e.target) && e.target !== $("colBtn")) {
+    $("colPop").hidden = true; $("colBtn").setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("colPop").hidden) {
+    $("colPop").hidden = true; $("colBtn").setAttribute("aria-expanded", "false"); $("colBtn").focus();
+  }
+});
+
+/* ---------- table ---------- */
+function buildHead() {
+  const tr = $("head");
+  tr.innerHTML = "";
+  shownCols().forEach(c => {
+    const th = document.createElement("th");
+    if (c.type === "watch") {
+      th.className = "watch-col";
+      th.textContent = "★";
+      th.title = "Watchlist";
+      th.setAttribute("aria-label", "Watchlist");
+      tr.appendChild(th);
+      return;
+    }
+    th.textContent = c.label;
+    if (c.type === "num") th.classList.add("num");
+    th.tabIndex = 0;
+    th.addEventListener("click", () => setSort(c.key));
+    th.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSort(c.key); } });
+    if (sort.key === c.key) th.setAttribute("aria-sort", sort.dir);
+    tr.appendChild(th);
+  });
+}
+function setSort(key) {
+  sort = { key, dir: sort.key === key && sort.dir === "descending" ? "ascending" : "descending" };
+  buildHead(); render();
+}
+function fmt(v, d) {
+  if (v === null || v === undefined) return "–";
+  return v.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function render() {
+  const k = sort.key, mul = sort.dir === "ascending" ? 1 : -1;
+  const sorted = [...rows].sort((a, b) => {
+    const x = a[k], y = b[k];
+    if (x === null || x === undefined) return 1;
+    if (y === null || y === undefined) return -1;
+    if (typeof x === "string") return x.localeCompare(y) * mul;
+    return (Number(x) - Number(y)) * mul;
+  });
+  const cols = shownCols();
+  const body = $("body");
+  body.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  sorted.forEach(r => {
+    const tr = document.createElement("tr");
+    cols.forEach(c => {
+      const td = document.createElement("td");
+      if (c.type === "watch") {
+        td.className = "watch-col";
+        td.appendChild(makeStar(r.symbol));
+      } else if (c.key === "symbol") {
+        td.className = "company";
+        const s = document.createElement("span"); s.className = "sym"; s.textContent = r.symbol;
+        const n = document.createElement("span"); n.className = "nm"; n.textContent = r.name;
+        td.append(s, n);
+      } else if (c.key === "cap") {
+        if (r.cap) { const t = document.createElement("span"); t.className = "tag"; t.textContent = r.cap; td.appendChild(t); }
+        else td.textContent = "–";
+      } else if (c.type === "num") {
+        td.className = "num";
+        td.textContent = fmt(r[c.key], c.d);
+        if (c.signed && r[c.key] !== null && r[c.key] !== undefined) td.classList.add(r[c.key] >= 0 ? "pos" : "neg");
+      } else if (c.type === "bool") {
+        const v = r[c.key];
+        td.textContent = v === true ? "Yes" : v === false ? "No" : "–";
+        if (v === true) td.classList.add("pos");
+      } else {
+        td.textContent = r[c.key] ?? "–";
+      }
+      tr.appendChild(td);
+    });
+    frag.appendChild(tr);
+  });
+  body.appendChild(frag);
+}
+
+/* ---------- filters ---------- */
+function checked(containerId) {
+  return [...document.querySelectorAll(`#${containerId} input:checked`)].map(i => i.value);
+}
+function buildQuery() {
+  const p = new URLSearchParams();
+  const caps = checked("capChips"), fcf = checked("fcfChips"), trend = checked("trendChips"), sectors = checked("sectorList");
+  if (caps.length) p.set("cap", caps.join(","));
+  if (fcf.length) p.set("fcf", fcf.join(","));
+  if (trend.length) p.set("trend", trend.join(","));
+  if (sectors.length) p.set("sector", sectors.join(","));
+  NUM_IDS.forEach(id => { const v = $(id).value; if (v !== "") p.set(id, v); });
+  const q = $("query").value.trim();
+  if (q) p.set("q", q);
+  return p;
+}
+async function runScreen() {
+  if (tab === "watch") return loadWatchRows();
+  if (tab === "season") return loadSeason();
+  try {
+    const res = await fetch("/api/screen?" + buildQuery());
+    const data = await res.json();
+    if (!res.ok) {
+      $("queryErr").textContent = data.error || "This query could not be read.";
+      $("query").classList.add("bad");
+      return;
+    }
+    $("queryErr").textContent = "";
+    $("query").classList.remove("bad");
+    rows = data.results;
+    $("count").textContent = `${data.count} of ${data.universe} stocks match`;
+    showStatus(data.status);
+    const empty = $("empty");
+    if (!data.universe) {
+      empty.hidden = false;
+      empty.textContent = data.status.refreshing
+        ? "Fetching data from Yahoo Finance. Results will appear here shortly."
+        : "No data has been published yet.";
+    } else if (!data.count) {
+      empty.hidden = false;
+      empty.textContent = "No stocks match these filters. Loosen a filter or clear all.";
+    } else empty.hidden = true;
+    render();
+  } catch (e) {
+    $("banner").innerHTML = "";
+    const b = document.createElement("div"); b.className = "banner err";
+    b.textContent = "Could not load the data. Reload the page in a minute.";
+    $("banner").appendChild(b);
+  }
+}
+function scheduleScreen() { clearTimeout(debounce); debounce = setTimeout(runScreen, 350); }
+
+function applyPreset(name) {
+  NUM_IDS.forEach(id => $(id).value = "");
+  document.querySelectorAll(".chip input, #sectorList input").forEach(i => i.checked = false);
+  $("query").value = "";
+  const p = PRESETS[name];
+  Object.entries(p.nums || {}).forEach(([id, v]) => $(id).value = v);
+  (p.trend || []).forEach(v => {
+    const i = document.querySelector(`#trendChips input[value="${v}"]`); if (i) i.checked = true;
+  });
+  runScreen();
+}
+
+/* ---------- query helpers ---------- */
+function buildQueryHelp(fields) {
+  const grid = $("fieldGrid");
+  grid.innerHTML = "";
+  fields.forEach(f => {
+    const d = document.createElement("div");
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = f.name;
+    b.addEventListener("click", () => {
+      const q = $("query");
+      q.value = (q.value + (q.value && !q.value.endsWith(" ") ? " " : "") + f.name + " ").trimStart();
+      q.focus();
+    });
+    const s = document.createElement("span"); s.textContent = f.desc;
+    d.append(b, s); grid.appendChild(d);
+  });
+}
+function buildExamples() {
+  const box = $("examples");
+  EXAMPLES.forEach(text => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text;
+    b.addEventListener("click", () => { $("query").value = text; runScreen(); });
+    box.appendChild(b);
+  });
+}
+
+/* ---------- sectors ---------- */
+let sectorsLoaded = false;
+function buildSectors(list) {
+  if (sectorsLoaded || !list.length) return;
+  sectorsLoaded = true;
+  const box = $("sectorList");
+  list.forEach(s => {
+    const l = document.createElement("label");
+    const i = document.createElement("input"); i.type = "checkbox"; i.value = s;
+    i.addEventListener("change", scheduleScreen);
+    const t = document.createElement("span"); t.textContent = s;
+    l.append(i, t); box.appendChild(l);
+  });
+}
+$("sectorSearch").addEventListener("input", e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll("#sectorList label").forEach(l => {
+    l.style.display = l.textContent.toLowerCase().includes(q) ? "" : "none";
+  });
+});
+
+/* ---------- status / refresh ---------- */
+function showStatus(s) {
+  const pct = s.total ? (s.done / s.total) * 100 : 0;
+  $("bar").style.width = s.refreshing ? pct + "%" : "0";
+  if (s.refreshing) {
+    $("updated").textContent = `Fetching Yahoo Finance data: ${s.done} of ${s.total} stocks`;
+  } else if (s.updated_at) {
+    $("updated").textContent = "Data updated " + new Date(s.updated_at).toLocaleString("en-IN");
+  } else {
+    $("updated").textContent = "No data loaded yet";
+  }
+  const banner = $("banner"); banner.innerHTML = "";
+  if (s.error) {
+    const b = document.createElement("div"); b.className = "banner err"; b.textContent = s.error; banner.appendChild(b);
+  }
+  $("refreshBtn").disabled = s.refreshing;
+  if (s.refreshing && !pollTimer) pollTimer = setInterval(runScreen, 3000);
+  if (!s.refreshing && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  if (wasRefreshing && !s.refreshing) loadMeta();
+  wasRefreshing = s.refreshing;
+}
+let helpLoaded = false;
+async function loadMeta() {
+  const m = await (await fetch("/api/meta")).json();
+  buildSectors(m.sectors);
+  if (!helpLoaded) { helpLoaded = true; buildQueryHelp(m.query_fields); }
+  $("capHint").textContent =
+    `Large ≥ ₹${m.cap_rules.large_min_cr.toLocaleString("en-IN")} Cr, Mid ≥ ₹${m.cap_rules.mid_min_cr.toLocaleString("en-IN")} Cr, Small below that.`;
+}
+$("refreshBtn").addEventListener("click", async () => {
+  await fetch("/api/refresh", { method: "POST" });
+  runScreen();
+});
+
+/* ---------- CSV export (visible columns) ---------- */
+$("csvBtn").addEventListener("click", () => {
+  if (tab === "season") return downloadSeasonCsv();
+  const cols = shownCols().filter(c => c.type !== "watch");
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = cols.map(c => esc(c.label)).join(",");
+  const lines = rows.map(r => cols.map(c => esc(r[c.key])).join(","));
+  const blob = new Blob([[head, ...lines].join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "nifty200_screen.csv"; a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+/* ---------- wiring ---------- */
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
+NUM_IDS.forEach(id => $(id).addEventListener("input", scheduleScreen));
+document.querySelectorAll("#capChips input, #fcfChips input, #trendChips input").forEach(i => i.addEventListener("change", scheduleScreen));
+$("query").addEventListener("input", scheduleScreen);
+$("query").addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(debounce); runScreen(); } });
+
+/* ---------- watchlist ---------- */
+let tab = "screen";
+let watched = new Set();
+const NOTE_SCREEN = "Stocks missing data for a filtered metric are left out.";
+const NOTE_WATCH = "Filters and the query do not apply to the watchlist.";
+
+function updateTabs() {
+  $("tabWatch").textContent = `Watchlist (${watched.size})`;
+  $("tabScreen").setAttribute("aria-pressed", String(tab === "screen"));
+  $("tabWatch").setAttribute("aria-pressed", String(tab === "watch"));
+  $("tabSeason").setAttribute("aria-pressed", String(tab === "season"));
+}
+function paintStar(b, symbol) {
+  const on = watched.has(symbol);
+  b.textContent = on ? "★" : "☆";
+  b.setAttribute("aria-pressed", String(on));
+  b.setAttribute("aria-label", on ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`);
+  b.title = on ? "Remove from watchlist" : "Add to watchlist";
+}
+function makeStar(symbol) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "star";
+  paintStar(b, symbol);
+  b.addEventListener("click", () => toggleWatch(symbol, b));
+  return b;
+}
+function showError(msg) {
+  const banner = $("banner"); banner.innerHTML = "";
+  const b = document.createElement("div"); b.className = "banner err"; b.textContent = msg; banner.appendChild(b);
+}
+async function toggleWatch(symbol, btn) {
+  const adding = !watched.has(symbol);
+  try {
+    const res = adding
+      ? await fetch("/api/watchlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol }) })
+      : await fetch("/api/watchlist?symbol=" + encodeURIComponent(symbol), { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not update the watchlist.");
+    watched = new Set(data.symbols);
+    updateTabs();
+    if (tab === "watch" && !adding) loadWatchRows(); else paintStar(btn, symbol);
+  } catch (e) {
+    showError(e.message);
+  }
+}
+async function fetchWatched() {
+  try {
+    const data = await (await fetch("/api/watchlist")).json();
+    watched = new Set(data.symbols);
+  } catch (e) {}
+  updateTabs();
+}
+async function loadWatchRows() {
+  try {
+    const data = await (await fetch("/api/watchlist")).json();
+    watched = new Set(data.symbols);
+    updateTabs();
+    rows = data.results;
+    $("count").textContent = `${data.symbols.length} in your watchlist`;
+    showStatus(data.status);
+    if (data.missing.length) {
+      const b = document.createElement("div"); b.className = "banner";
+      b.textContent = "No data loaded yet for: " + data.missing.join(", ");
+      $("banner").appendChild(b);
+    }
+    const empty = $("empty");
+    if (!data.symbols.length) {
+      empty.hidden = false;
+      empty.textContent = "Your watchlist is empty. Select the star next to a stock in the Screener to add it.";
+    } else if (!rows.length) {
+      empty.hidden = false;
+      empty.textContent = "Data for your watchlist stocks is still loading.";
+    } else empty.hidden = true;
+    render();
+  } catch (e) {
+    showError("Could not load the data. Reload the page in a minute.");
+  }
+}
+/* ---------- monthly growth ---------- */
+const NOTE_SEASON = "Ranked by how many years the stock rose in this month, then by average gain.";
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+  "August", "September", "October", "November", "December"];
+let seasonData = null, seasonTimer = null;
+
+function buildSeasonControls() {
+  const m = $("seasonMonth"), y = $("seasonYears");
+  MONTHS.forEach((name, i) => m.appendChild(new Option(name, i + 1)));
+  m.value = new Date().getMonth() + 1;
+  [1, 2, 3, 4, 5, 6, 7, 8].forEach(n => y.appendChild(new Option(n === 1 ? "1 year" : `${n} years`, n)));
+  y.value = 3;
+  m.addEventListener("change", () => loadSeason());
+  y.addEventListener("change", () => loadSeason());
+}
+function seasonMessage(text, withRetry) {
+  $("seasonHead").innerHTML = ""; $("seasonBody").innerHTML = "";
+  const box = $("seasonEmpty"); box.hidden = false; box.textContent = text;
+  if (withRetry) {
+    box.appendChild(document.createElement("br"));
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Try again";
+    b.addEventListener("click", () => loadSeason(true));
+    box.appendChild(b);
+  }
+}
+async function loadSeason(retry) {
+  clearTimeout(seasonTimer);
+  const month = $("seasonMonth").value, years = $("seasonYears").value;
+  const p = new URLSearchParams({ month, years });
+  if (retry) p.set("retry", "1");
+  try {
+    const res = await fetch("/api/seasonality?" + p);
+    const data = await res.json();
+    if (tab !== "season") return;
+    if (!res.ok) { showError(data.error || "Could not load monthly growth."); return; }
+    $("banner").innerHTML = "";
+    if (data.loading) {
+      $("count").textContent = "Loading…";
+      seasonMessage("Loading monthly data.");
+      seasonTimer = setTimeout(() => { if (tab === "season") loadSeason(); }, 4000);
+      return;
+    }
+    if (data.error) { $("count").textContent = "–"; seasonMessage(data.error, true); return; }
+    if (data.message) { $("count").textContent = "–"; seasonMessage(data.message); return; }
+    seasonData = data;
+    const yrs = Number(years);
+    $("count").textContent =
+      `Top ${data.results.length} for ${MONTHS[month - 1]}, last ${yrs} ${yrs === 1 ? "year" : "years"}`;
+    $("seasonNote").textContent =
+      `${data.eligible} stocks have a full ${yrs}-year record for this month. ` +
+      "Each gain is the price on the first trading day of the month (open) to the last trading day (close). " +
+      "It includes dividends and splits. A month that is still running is left out. " +
+      "Past months do not promise future ones.";
+    $("seasonEmpty").hidden = true;
+    renderSeason();
+  } catch (e) {
+    showError("Could not load the data. Reload the page in a minute.");
+  }
+}
+function renderSeason() {
+  const d = seasonData;
+  const head = $("seasonHead"); head.innerHTML = "";
+  const labels = ["#", "Company", "Rose in", "Average %", ...d.year_labels.map(y => y + " %"), "Worst %"];
+  labels.forEach((text, i) => {
+    const th = document.createElement("th");
+    th.textContent = text;
+    th.style.cursor = "default";
+    if (i >= 3) th.classList.add("num");
+    head.appendChild(th);
+  });
+  const body = $("seasonBody"); body.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  d.results.forEach(r => {
+    const tr = document.createElement("tr");
+    const add = (node, cls) => { const td = document.createElement("td"); if (cls) td.className = cls; td.append(node); tr.appendChild(td); return td; };
+    add(String(r.rank), "rank");
+    const c = document.createElement("span");
+    const s = document.createElement("span"); s.className = "sym"; s.style.fontWeight = "600"; s.textContent = r.symbol;
+    const n = document.createElement("span"); n.className = "nm"; n.style.cssText = "display:block;color:var(--muted);font-size:12px"; n.textContent = r.name;
+    c.append(s, n);
+    add(c);
+    const up = add(`${r.up_years} of ${d.years}`);
+    if (r.up_years === d.years) up.classList.add("pos");
+    const money = (v, bold) => {
+      const td = add(fmt(v, 1), "num");
+      if (v !== null && v !== undefined) td.classList.add(v >= 0 ? "pos" : "neg");
+      if (bold) td.style.fontWeight = "600";
+    };
+    money(r.avg, true);
+    r.returns.forEach(v => money(v));
+    money(r.worst);
+    frag.appendChild(tr);
+  });
+  body.appendChild(frag);
+}
+function downloadSeasonCsv() {
+  if (!seasonData) return;
+  const d = seasonData;
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["Rank", "Symbol", "Company", "Sector", "Years up", "Average %", ...d.year_labels.map(y => y + " %"), "Worst %"];
+  const lines = d.results.map(r =>
+    [r.rank, r.symbol, r.name, r.sector, `${r.up_years} of ${d.years}`, r.avg, ...r.returns, r.worst].map(esc).join(","));
+  const blob = new Blob([[head.map(esc).join(","), ...lines].join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `top12_${MONTHS[d.month - 1].toLowerCase()}_${d.years}y.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function setTab(t) {
+  tab = t;
+  clearTimeout(seasonTimer);
+  updateTabs();
+  document.querySelector(".layout").classList.toggle("watch-mode", t !== "screen");
+  $("note").textContent = t === "screen" ? NOTE_SCREEN : t === "watch" ? NOTE_WATCH : NOTE_SEASON;
+  $("mainTable").hidden = t === "season";
+  $("seasonView").hidden = t !== "season";
+  $("colBtn").hidden = t === "season";
+  runScreen();
+}
+$("tabScreen").addEventListener("click", () => setTab("screen"));
+$("tabWatch").addEventListener("click", () => setTab("watch"));
+$("tabSeason").addEventListener("click", () => setTab("season"));
+buildSeasonControls();
+
+buildExamples();
+buildColPicker();
+buildHead();
+fetchWatched().then(loadMeta).then(runScreen).catch(runScreen);
+</script>
+</body>
+</html>
